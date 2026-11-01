@@ -8,6 +8,8 @@ Track the hours you work on each project against a weekly goal. Runs in the brow
 
 - **Timer per project.** Tap play to start, tap again to stop. Starting one project stops the one that was running.
 - **Weekly goals.** Each project has a goal in hours. A progress bar (with a tick per hour) shows how far along you are.
+- **Today.** The header shows how much you've logged today (on the current week).
+- **Stats screen.** The bar-chart icon opens it. It has this week vs last week, hours per week (last 8 weeks) and per month (last 6 months), days worked per week, a split of time by project with all-time totals, your busiest day of the week, the time of day you work most, and your average and longest session. Archived projects count; deleted ones don't.
 - **Weekly average.** Shown on each project, calculated over finished weeks only. Weeks with no work count as zero.
 - **Day-by-day bars.** Seven small bars per project show which days of the week you worked. Today is marked.
 - **Sessions.** Open a project, tap *Sessions*, and edit or delete any session for the week you're viewing.
@@ -29,4 +31,4 @@ Upload the changed files to the repo root. If you change any file, also bump the
 
 ## Your data
 
-Stored only on the device, in the browser's local storage. There is no backup, export or sync, so clearing the app's site data deletes your hours.
+Stored only on the device, in the browser's local storage, and there is no sync between devices. Use *Settings → Export data* to keep a backup file: clearing the app's site data deletes your hours.
