@@ -212,15 +212,15 @@
   .delta.up{color:var(--done)}
   .bars{display:flex;align-items:flex-end;gap:6px;height:130px;margin-top:14px;border-bottom:1px solid var(--line)}
   .bars.dense,.labs.dense{gap:2px}
-  .b{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
-  .b.dim{opacity:.4}
-  .b .v{flex:none;height:14px;line-height:14px;font-size:10px;color:var(--mute);white-space:nowrap;display:flex;justify-content:center}
+  .cb{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
+  .cb.dim{opacity:.4}
+  .cb .cv{flex:none;height:14px;line-height:14px;font-size:10px;color:var(--mute);white-space:nowrap;display:flex;justify-content:center}
   .stack{flex:none;display:flex;flex-direction:column-reverse;border-radius:6px 6px 2px 2px;overflow:hidden}
   .dense .stack{border-radius:3px 3px 1px 1px}
   .sg{display:block;min-height:0}
   .labs{display:flex;gap:6px;margin-top:6px}
-  .l{flex:1;min-width:0;display:flex;justify-content:center;font-size:10px;color:var(--mute);white-space:nowrap}
-  .l.now{color:var(--ink);font-weight:800}
+  .cl{flex:1;min-width:0;display:flex;justify-content:center;font-size:10px;color:var(--mute);white-space:nowrap}
+  .cl.now{color:var(--ink);font-weight:800}
   .split{display:flex;height:14px;border-radius:7px;overflow:hidden;margin-top:12px;background:var(--track)}
   .split i{display:block;min-width:2px}
   .prow{display:flex;align-items:center;gap:10px;margin-top:12px}
@@ -638,7 +638,7 @@
       if (!c) continue;
       var zero = vals[i] < 60000;
       c.classList.toggle('z', zero);
-      c.querySelector('i').style.height = zero ? '3px' : Math.max(3, vals[i] / max * 100) + '%';
+      c.querySelector('i').style.height = zero ? '3px' : Math.max(15, vals[i] / max * 100) + '%';
       c.title = fmtHM(vals[i] / 60000);
     }
   }
@@ -976,8 +976,8 @@
       }).join('');
       var dim = o.hi !== undefined && o.hi !== i ? ' dim' : '';
       var val = o.vals ? (o.fmt ? o.fmt(it.total) : fmtH(it.total)) : '';
-      bars += '<div class="b' + dim + '" title="' + esc(it.tip || '') + '"><span class="v">' + esc(val) + '</span><div class="stack" style="height:calc((100% - 14px) * ' + frac + ')">' + segs + '</div></div>';
-      labs += '<span class="l' + (it.now ? ' now' : '') + '">' + esc(it.label) + '</span>';
+      bars += '<div class="cb' + dim + '" title="' + esc(it.tip || '') + '"><span class="cv">' + esc(val) + '</span><div class="stack" style="height:calc((100% - 14px) * ' + frac + ')">' + segs + '</div></div>';
+      labs += '<span class="cl' + (it.now ? ' now' : '') + '">' + esc(it.label) + '</span>';
     });
     var dn = o.dense ? ' dense' : '';
     return '<div class="bars' + dn + '">' + bars + '</div><div class="labs' + dn + '">' + labs + '</div>';
