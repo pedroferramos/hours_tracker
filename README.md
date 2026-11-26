@@ -13,6 +13,7 @@ Track the hours you work on each project against a weekly goal. Runs in the brow
 - **Weekly average.** Shown on each project, calculated over finished weeks only. Weeks with no work count as zero.
 - **Day-by-day bars.** Seven small bars per project show which days of the week you worked. Today is marked.
 - **Sessions.** Open a project, tap *Sessions*, and edit or delete any session for the week you're viewing.
+- **Add a session by hand.** Forgot to start the timer? Tap *+ Add session* (in the project's edit menu or on the Sessions screen) and enter the start and end date and time. It is stored like a normal timer session.
 - **Forgotten-timer warning.** After 4 hours of running, the card asks if you forgot to stop it. It only shows while the app is open.
 - **Archive and delete.** Archived and deleted projects are kept (with their hours) under *Settings → Archived & deleted*, where you can restore them. There is an Undo button right after archiving or deleting.
 - **Reorder.** Press and hold a project card, then drag it up or down. The ▲/▼ buttons in the edit menu do the same.
@@ -28,7 +29,7 @@ Open the link in Chrome, then use the menu → **Install app**.
 
 ## Updating
 
-Upload the changed files to the repo root. If you change any file, also bump the version name at the top of `sw.js` (e.g. `weekly-hours-v19` → `v20`) so phones drop their old cached copy.
+Upload the changed files to the repo root. If you change any file, also bump the version name at the top of `sw.js` (the number at the end of `const CACHE = 'weekly-hours-vN'`) so phones drop their old cached copy.
 
 ## Your data
 

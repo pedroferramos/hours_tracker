@@ -333,15 +333,9 @@
     <input id="dGoal" type="number" inputmode="decimal" min="0.5" max="168" step="0.5">
     <label>Color</label>
     <div class="sw" id="dColors"></div>
-    <div id="dAdjust" hidden>
-      <label for="dMin">Fix logged time (minutes)</label>
-      <div class="adj">
-        <div class="seg" role="group" aria-label="Add or remove">
-          <button type="button" id="sAdd" aria-pressed="true">Add</button>
-          <button type="button" id="sRem" aria-pressed="false">Remove</button>
-        </div>
-        <input id="dMin" type="number" inputmode="numeric" min="0" step="5" placeholder="30">
-      </div>
+    <div id="dAdd" hidden>
+      <label>Time</label>
+      <button type="button" class="chipbtn wide" id="bAddSession">+ Add session</button>
     </div>
     <div class="more" id="dMore" hidden>
       <button type="button" class="chipbtn" id="bSessions">Sessions</button>
@@ -364,8 +358,10 @@
   <div class="sheet">
     <h2 id="ssTitle">Sessions</h2>
     <p class="sub" id="ssSub"></p>
+    <p class="sub" id="ssNote" hidden style="color:var(--ink);font-weight:600;margin-top:8px"></p>
     <div class="rows" id="ssList"></div>
     <div class="actions">
+      <button type="button" class="btn ghost" id="ssAdd">+ Add session</button>
       <span class="sp"></span>
       <button type="button" class="btn primary" id="ssClose">Done</button>
     </div>
@@ -375,12 +371,14 @@
 <!-- Edit one session -->
 <dialog id="edlg">
   <div class="sheet">
-    <h2>Edit session</h2>
+    <h2 id="eTitle">Edit session</h2>
+    <p class="sub" id="eFor"></p>
     <div id="eTimes">
       <label for="eStart">Start</label>
       <input id="eStart" type="datetime-local">
       <label for="eEnd">End</label>
       <input id="eEnd" type="datetime-local">
+      <p class="sub" id="eDur" style="margin:10px 0 0;min-height:20px"></p>
     </div>
     <p class="sub" id="eNote" hidden></p>
     <p class="err" id="eErr" role="alert"></p>
@@ -684,12 +682,7 @@
   }
 
   /* ---------- project dialog ---------- */
-  var editing = null, adjSign = 1, dColor = 0;
-  function setSign(s){
-    adjSign = s;
-    $('sAdd').setAttribute('aria-pressed', s === 1 ? 'true' : 'false');
-    $('sRem').setAttribute('aria-pressed', s === -1 ? 'true' : 'false');
-  }
+  var editing = null, dColor = 0;
   function buildSwatches(){
     var box = $('dColors');
     box.innerHTML = '';
@@ -724,11 +717,9 @@
     $('dTitle').textContent = p ? 'Edit project' : 'New project';
     $('dName').value = p ? p.name : '';
     $('dGoal').value = p ? String(p.goalMin / 60) : '10';
-    $('dMin').value = '';
     $('dErr').textContent = '';
-    $('dAdjust').hidden = !p;
+    $('dAdd').hidden = !p;
     $('dMore').hidden = !p;
-    setSign(1);
     buildSwatches();
     if (p) paintMove();
     dlg.showModal();
@@ -744,11 +735,6 @@
     if (pid){
       var p = byId(pid);
       if (p){ p.name = name; p.goalMin = goalMin; p.color = dColor; }
-      var m = parseInt($('dMin').value, 10);
-      if (m > 0){
-        var ws = weekStart(weekOffset);
-        S.entries.push({ p: pid, s: weekOffset === 0 ? Date.now() : ws + 12 * 36e5, d: adjSign * m * 60000, m: 1 });
-      }
     } else {
       S.projects.push({ id: uid(), name: name, goalMin: goalMin, color: dColor, archived: false, deleted: false });
     }
@@ -780,7 +766,7 @@
   }
 
   /* ---------- sessions ---------- */
-  var sessPid = null, sessList = [], editEntry = null;
+  var sessPid = null, sessList = [], editEntry = null, addPid = null;
   function sessionsFor(pid){
     var ws = weekStart(weekOffset), we = weekEnd(ws);
     return S.entries.filter(function(e){
@@ -816,24 +802,64 @@
   }
   function openSessions(pid){
     sessPid = pid;
+    $('ssNote').hidden = true;
     renderSessions();
     ssdlg.showModal();
+  }
+  function updateDur(){
+    var st = new Date($('eStart').value).getTime(), en = new Date($('eEnd').value).getTime();
+    $('eDur').textContent = (!isNaN(st) && !isNaN(en) && en > st) ? 'Duration: ' + fmtDur(en - st) : '';
+  }
+  // Sensible starting values: the last hour when on the current week, otherwise 16:00-17:00 on the last day of the viewed week.
+  function defaultSessionTimes(){
+    if (weekOffset === 0){
+      var end = Math.floor(Date.now() / 60000) * 60000;
+      return { s: end - 36e5, e: end };
+    }
+    var d = new Date(weekEnd(weekStart(weekOffset)));
+    d.setDate(d.getDate() - 1);
+    d.setHours(17, 0, 0, 0);
+    return { s: d.getTime() - 36e5, e: d.getTime() };
+  }
+  function openAddSession(pid){
+    var p = pid ? byId(pid) : null;
+    if (!p) return;
+    editEntry = null;
+    addPid = pid;
+    var t = defaultSessionTimes();
+    $('eTitle').textContent = 'Add session';
+    $('eFor').textContent = p.name;
+    $('eErr').textContent = '';
+    $('eTimes').hidden = false;
+    $('eSave').hidden = false;
+    $('eNote').hidden = true;
+    $('eDelete').hidden = true;
+    $('eStart').value = toLocalInput(t.s);
+    $('eEnd').value = toLocalInput(t.e);
+    updateDur();
+    edlg.showModal();
   }
   function openSessionEdit(e){
     if (!e) return;
     editEntry = e;
+    addPid = null;
+    var ep = byId(e.p);
+    $('eTitle').textContent = 'Edit session';
+    $('eFor').textContent = ep ? ep.name : '';
+    $('eDelete').hidden = false;
     $('eErr').textContent = '';
     if (e.m){
       $('eTimes').hidden = true;
       $('eSave').hidden = true;
       $('eNote').hidden = false;
-      $('eNote').textContent = 'Manual adjustment of ' + (e.d < 0 ? '−' : '+') + fmtDur(Math.abs(e.d)) + '. You can delete it, or add a new one under Edit project.';
+      $('eNote').textContent = 'Manual adjustment of ' + (e.d < 0 ? '−' : '+') + fmtDur(Math.abs(e.d)) + '. You can delete it, or add a session instead.';
     } else {
       $('eTimes').hidden = false;
       $('eSave').hidden = false;
       $('eNote').hidden = true;
       $('eStart').value = toLocalInput(e.s);
       $('eEnd').value = toLocalInput(e.s + e.d);
+      updateDur();
     }
     edlg.showModal();
   }
@@ -843,10 +869,37 @@
     if (isNaN(st) || isNaN(en)){ $('eErr').textContent = 'Set both a start and an end.'; return; }
     if (en <= st){ $('eErr').textContent = 'The end must be after the start.'; return; }
     if (en > Date.now() + 60000){ $('eErr').textContent = 'The end can’t be in the future.'; return; }
-    editEntry.s = st;
-    editEntry.d = en - st;
+    if (editEntry){
+      editEntry.s = st;
+      editEntry.d = en - st;
+      edlg.close();
+      commit();
+      return;
+    }
+    // adding a new session
+    var pid = addPid;
+    if (!pid || !byId(pid)){ edlg.close(); return; }
+    var entry = { p: pid, s: st, d: en - st };
+    S.entries.push(entry);
+    var inSessions = ssdlg.hasAttribute('open');
+    var fromProject = dlg.hasAttribute('open');
     edlg.close();
+    if (fromProject && !inSessions) dlg.close();
     commit();
+    var when = new Date(st).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    var msg = 'Added ' + fmtDur(en - st) + ' · ' + when;
+    if (inSessions){
+      renderSessions();
+      var shown = sessionsFor(pid).indexOf(entry) >= 0;
+      $('ssNote').hidden = shown;
+      if (!shown) $('ssNote').textContent = msg + ' — that is in another week, so it isn’t listed here.';
+    } else {
+      showToast(msg, function(){
+        var i = S.entries.indexOf(entry);
+        if (i >= 0) S.entries.splice(i, 1);
+        commit();
+      });
+    }
   }
   function deleteSession(){
     var i = S.entries.indexOf(editEntry);
@@ -1288,8 +1341,6 @@
   $('prev').addEventListener('click', function(){ weekOffset -= 1; render(); });
   $('next').addEventListener('click', function(){ if (weekOffset < 0){ weekOffset += 1; render(); } });
 
-  $('sAdd').addEventListener('click', function(){ setSign(1); });
-  $('sRem').addEventListener('click', function(){ setSign(-1); });
   $('dSave').addEventListener('click', saveDlg);
   $('dCancel').addEventListener('click', function(){ dlg.close(); });
   $('bSessions').addEventListener('click', function(){ if (editing) openSessions(editing); });
@@ -1305,6 +1356,12 @@
   });
   $('ssClose').addEventListener('click', function(){ ssdlg.close(); });
   $('eSave').addEventListener('click', saveSession);
+  $('bAddSession').addEventListener('click', function(){ if (editing) openAddSession(editing); });
+  $('ssAdd').addEventListener('click', function(){ $('ssNote').hidden = true; openAddSession(sessPid); });
+  $('eStart').addEventListener('input', updateDur);
+  $('eEnd').addEventListener('input', updateDur);
+  $('eStart').addEventListener('change', updateDur);
+  $('eEnd').addEventListener('change', updateDur);
   $('eDelete').addEventListener('click', deleteSession);
   $('eCancel').addEventListener('click', function(){ edlg.close(); });
   edlg.addEventListener('close', renderSessions);
