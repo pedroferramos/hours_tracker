@@ -16,6 +16,7 @@ Track the hours you work on each project against a weekly goal. Runs in the brow
 - **Forgotten-timer warning.** After 4 hours of running, the card asks if you forgot to stop it. It only shows while the app is open.
 - **Archive and delete.** Archived and deleted projects are kept (with their hours) under *Settings → Archived & deleted*, where you can restore them. There is an Undo button right after archiving or deleting.
 - **Reorder.** Press and hold a project card, then drag it up or down. The ▲/▼ buttons in the edit menu do the same.
+- **Backup.** *Settings → Export data* saves a backup file (or shares it); *Import data* restores one and replaces everything currently in the app.
 - **12 project colors.**
 - **Light, dark or device theme.**
 - **Week starts on Sunday or Monday.** Change it in *Settings*.
@@ -27,7 +28,7 @@ Open the link in Chrome, then use the menu → **Install app**.
 
 ## Updating
 
-Upload the changed files to the repo root. If you change any file, also bump the version name at the top of `sw.js` (e.g. `weekly-hours-v9` → `v10`) so phones drop their old cached copy.
+Upload the changed files to the repo root. If you change any file, also bump the version name at the top of `sw.js` (e.g. `weekly-hours-v19` → `v20`) so phones drop their old cached copy.
 
 ## Your data
 
