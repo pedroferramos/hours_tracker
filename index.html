@@ -108,7 +108,11 @@
   }
 
   .foot{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:9px;font-size:13px;color:var(--mute);min-height:30px}
-  .foot .left{padding-bottom:1px}
+  .foot .left{display:flex;flex-direction:column;gap:1px;line-height:1.25;padding-bottom:1px}
+  .pace{font-size:12px;color:var(--mute);margin-top:6px}
+  .pace:empty{display:none}
+  .pace b{font-weight:600;color:var(--ink)}
+  .pace .ok{font-weight:600;color:var(--done)}
   .sess{display:none;align-items:center;gap:6px;color:var(--ink);font-weight:600}
   .card.run .sess{display:inline-flex}
   .card.run .avg{display:none}
@@ -199,7 +203,8 @@
   .shead{display:flex;align-items:center;gap:4px;margin:0 0 18px -8px}
   .shead h1{margin:0;font-size:30px;line-height:1;font-weight:800;letter-spacing:-.03em}
   .scard{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 16px 14px;margin-bottom:10px;box-shadow:var(--shadow)}
-  .scard h2{margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em}
+  .scard h2{margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tnote{margin:6px 0 0;font-size:13px;color:var(--mute)}
   .scard .cap{margin:2px 0 0;font-size:13px;color:var(--mute)}
   .scard .note{margin:10px 0 0;font-size:12px;color:var(--mute)}
   .cmp,.tiles{display:flex;gap:12px;margin-top:12px}
@@ -210,7 +215,9 @@
   .tiles small.sub{margin-top:1px;font-size:12px}
   .delta{margin:12px 0 0;font-size:14px;font-weight:600;color:var(--mute)}
   .delta.up{color:var(--done)}
-  .bars{display:flex;align-items:flex-end;gap:6px;height:130px;margin-top:14px;border-bottom:1px solid var(--line)}
+  .bars{position:relative;display:flex;align-items:flex-end;gap:6px;height:130px;margin-top:14px;border-bottom:1px solid var(--line)}
+  .bars.sm{height:100px}
+  .gl{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.5;pointer-events:none;z-index:1}
   .bars.dense,.labs.dense{gap:2px}
   .cb{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
   .cb.dim{opacity:.4}
@@ -331,6 +338,8 @@
     <input id="dName" maxlength="40" autocomplete="off">
     <label for="dGoal">Weekly goal in hours</label>
     <input id="dGoal" type="number" inputmode="decimal" min="0.5" max="168" step="0.5">
+    <label for="dTarget">Total hours target (optional)</label>
+    <input id="dTarget" type="number" inputmode="decimal" min="0.1" max="100000" step="any" placeholder="e.g. 300">
     <label>Color</label>
     <div class="sw" id="dColors"></div>
     <div id="dAdd" hidden>
@@ -433,6 +442,7 @@
       if (typeof p.color !== 'number' || p.color < 0 || p.color >= NCOLORS) p.color = i % NCOLORS;
       p.archived = !!p.archived;
       p.deleted = !!p.deleted;
+      p.targetMin = p.targetMin > 0 ? Math.round(p.targetMin) : 0;
     });
     return {
       projects: projects,
@@ -615,11 +625,41 @@
           '<div class="nums"><span class="tot">0m</span><span class="goal">of ' + fmtHM(p.goalMin) + '</span><span class="status"></span></div>' +
           '<div class="bar"><i class="fill"></i><b class="ticks"></b></div>' +
           '<div class="warn" hidden><span class="wtxt"></span><div class="wbtn"><button type="button" class="chipbtn" data-still>Still working</button><button type="button" class="chipbtn" data-toggle>Stop now</button></div></div>' +
-          '<div class="foot"><span class="left"><span class="avg">' + avgTxt + '</span><span class="sess"><i class="dot"></i><span class="clock">0:00:00</span></span></span><span class="days">' + daysHtml(ws, cur, now) + '</span></div>' +
+          '<div class="foot"><span class="left"><span class="avg">' + avgTxt + '</span><span class="sess"><i class="dot"></i><span class="clock">0:00:00</span></span></span><span class="days">' + daysHtml(ws, cur, now) + '</span></div><div class="pace"></div>' +
         '</article>';
       }).join('');
     }
     tick();
+  }
+
+  // Earliest time logged on a project (null if none).
+  function projFirst(pid){
+    var first = null;
+    S.entries.forEach(function(e){ if (e.p === pid && (first === null || e.s < first)) first = e.s; });
+    if (S.running && S.running.p === pid && (first === null || S.running.s < first)) first = S.running.s;
+    return first;
+  }
+  function fmtDM(a){ return new Date(a).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
+
+  // How this week is going for one project: what you need per remaining day, and where you end up at your pace so far.
+  // Days left count whole calendar days including today. The projection waits until two full days of the week have passed.
+  function paceInfo(p, now){
+    var ws = weekStart(0), we = weekEnd(ws), goalMs = p.goalMin * 60000;
+    var done = totalMs(p.id, ws, we, now);
+    if (Math.floor(done / 60000) >= p.goalMin) return null;
+    var daysLeft = 0;
+    for (var t = dayKey(now); t < we && daysLeft < 8; t = nextDay(t)) daysLeft++;
+    if (daysLeft < 1) daysLeft = 1;
+    var elapsed = (now - ws) / 864e5;
+    return { daysLeft: daysLeft, perDay: (goalMs - done) / daysLeft, proj: elapsed >= 2 ? done / elapsed * 7 : null, goalMs: goalMs };
+  }
+  function paceHtml(pi){
+    var need = fmtHM(Math.ceil(pi.perDay / 60000));
+    var h = pi.daysLeft === 1 ? 'Need <b>' + need + '</b> today' : 'Need <b>' + need + '</b>/day';
+    if (pi.proj !== null){
+      h += ' · <span class="' + (pi.proj >= pi.goalMs ? 'ok' : '') + '">pace ~' + (Math.round(pi.proj / 36e5 * 10) / 10) + 'h</span>';
+    }
+    return h;
   }
 
   function paintDays(el, p, ws, now){
@@ -661,6 +701,12 @@
       el.classList.toggle('done', left <= 0);
       el.querySelector('.status').textContent = left > 0 ? fmtHM(left) + ' to go' : (left === 0 ? '✓ Goal reached' : '✓ ' + fmtHM(-left) + ' over');
       paintDays(el, p, ws, now);
+      var pcEl = el.querySelector('.pace');
+      if (pcEl){
+        var pcInfo = cur ? paceInfo(p, now) : null;
+        var pcHtml = pcInfo ? paceHtml(pcInfo) : '';
+        if (pcEl.getAttribute('data-h') !== pcHtml){ pcEl.innerHTML = pcHtml; pcEl.setAttribute('data-h', pcHtml); }
+      }
       var runningHere = S.running && S.running.p === p.id;
       if (runningHere) el.querySelector('.clock').textContent = fmtClock(now - S.running.s);
       var warn = el.querySelector('.warn');
@@ -717,6 +763,7 @@
     $('dTitle').textContent = p ? 'Edit project' : 'New project';
     $('dName').value = p ? p.name : '';
     $('dGoal').value = p ? String(p.goalMin / 60) : '10';
+    $('dTarget').value = p && p.targetMin > 0 ? String(Math.round(p.targetMin / 60 * 100) / 100) : '';
     $('dErr').textContent = '';
     $('dAdd').hidden = !p;
     $('dMore').hidden = !p;
@@ -731,12 +778,18 @@
     if (!name){ $('dErr').textContent = 'Enter a project name.'; return; }
     if (!(g > 0 && g <= 168)){ $('dErr').textContent = 'Set a goal between 0.5 and 168 hours.'; return; }
     var goalMin = Math.round(g * 60);
+    var tRaw = String($('dTarget').value).trim().replace(',', '.'), targetMin = 0;
+    if (tRaw !== ''){
+      var tg = parseFloat(tRaw);
+      if (!(tg >= 0.1 && tg <= 100000)){ $('dErr').textContent = 'Set the total target between 0.1 and 100000 hours, or leave it empty.'; return; }
+      targetMin = Math.round(tg * 60);
+    }
     var pid = editing;
     if (pid){
       var p = byId(pid);
-      if (p){ p.name = name; p.goalMin = goalMin; p.color = dColor; }
+      if (p){ p.name = name; p.goalMin = goalMin; p.color = dColor; p.targetMin = targetMin; }
     } else {
-      S.projects.push({ id: uid(), name: name, goalMin: goalMin, color: dColor, archived: false, deleted: false });
+      S.projects.push({ id: uid(), name: name, goalMin: goalMin, targetMin: targetMin, color: dColor, archived: false, deleted: false });
     }
     dlg.close();
     commit();
@@ -1019,6 +1072,7 @@
     o = o || {};
     var max = o.max || 0;
     if (!max) items.forEach(function(it){ if (it.total > max) max = it.total; });
+    if (o.goal && o.goal > max) max = o.goal;
     if (max <= 0) max = 1;
     var bars = '', labs = '';
     items.forEach(function(it, i){
@@ -1027,13 +1081,14 @@
       var segs = parts.map(function(pt){
         return '<i class="sg" style="flex:' + pt.v + ' 1 0%;background:var(--c' + pt.c + ')"></i>';
       }).join('');
-      var dim = o.hi !== undefined && o.hi !== i ? ' dim' : '';
+      var dim = (o.hi !== undefined && o.hi !== i) || it.dim ? ' dim' : '';
       var val = o.vals ? (o.fmt ? o.fmt(it.total) : fmtH(it.total)) : '';
       bars += '<div class="cb' + dim + '" title="' + esc(it.tip || '') + '"><span class="cv">' + esc(val) + '</span><div class="stack" style="height:calc((100% - 14px) * ' + frac + ')">' + segs + '</div></div>';
       labs += '<span class="cl' + (it.now ? ' now' : '') + '">' + esc(it.label) + '</span>';
     });
     var dn = o.dense ? ' dense' : '';
-    return '<div class="bars' + dn + '">' + bars + '</div><div class="labs' + dn + '">' + labs + '</div>';
+    var gl = o.goal ? '<div class="gl" style="bottom:calc((100% - 14px) * ' + Math.min(1, o.goal / max) + ')"></div>' : '';
+    return '<div class="bars' + dn + (o.small ? ' sm' : '') + '">' + bars + gl + '</div><div class="labs' + dn + '">' + labs + '</div>';
   }
   // cap is trusted HTML (callers escape anything user-typed); title and note are plain text.
   function scard(title, cap, inner, note){
@@ -1041,6 +1096,81 @@
   }
   function tile(v, label, sub){
     return '<div><b>' + esc(v) + '</b><small>' + esc(label) + '</small>' + (sub ? '<small class="sub">' + esc(sub) + '</small>' : '') + '</div>';
+  }
+
+  function hitWeek(p, a, now){
+    return Math.floor(totalMs(p.id, a, weekEnd(a), now) / 60000) >= p.goalMin;
+  }
+  // One card per active project: last 8 weeks against that project's weekly goal.
+  function goalHistoryHtml(now){
+    var html = '';
+    active().forEach(function(p){
+      var first = projFirst(p.id);
+      if (first === null) return;
+      var firstWeek = weekStartOf(first), goalMs = p.goalMin * 60000;
+      var items = [], hit = 0, fin = 0, k, curMs = 0;
+      for (k = 7; k >= 0; k--){
+        var a = weekStart(-k), b = weekEnd(a), ms = totalMs(p.id, a, b, now), isCur = k === 0;
+        var ok = Math.floor(ms / 60000) >= p.goalMin;
+        if (isCur) curMs = ms;
+        items.push({ label: isCur ? 'This wk' : fmtDM(a), total: ms, now: isCur, dim: isCur,
+                     tip: rangeLabel(a, b) + ': ' + fmtHM(ms / 60000) + (ok ? ' (goal reached)' : '') });
+        if (!isCur && a >= firstWeek){ fin++; if (ok) hit++; }
+      }
+      // Streak: weeks in a row at or above the goal. This week counts once it is reached; it never breaks the streak before then.
+      var streak = hitWeek(p, weekStart(0), now) ? 1 : 0, w = weekStart(-1), g = 0;
+      while (w >= firstWeek && g++ < 600){
+        if (!hitWeek(p, w, now)) break;
+        streak++;
+        var d = new Date(w); d.setDate(d.getDate() - 7); w = d.getTime();
+      }
+      var cap;
+      if (!fin) cap = 'No finished week yet · this week ' + fmtHM(curMs / 60000) + ' of ' + fmtHM(p.goalMin);
+      else cap = 'Hit the goal in ' + hit + ' of the last ' + fin + ' finished week' + (fin === 1 ? '' : 's') +
+                 (streak ? ' · ' + streak + (streak === 1 ? ' week' : ' weeks') + ' in a row' : '');
+      html += scard('Goal · ' + p.name, cap,
+        chartHtml(items, { vals: true, goal: goalMs, color: p.color, small: true }),
+        'Dashed line: your goal of ' + fmtHM(p.goalMin) + ' a week (today’s goal is applied to every week). This week is still in progress.');
+    });
+    return html;
+  }
+
+  // Progress to a project's optional total-hours target, with a finish estimate from the last 4 finished weeks.
+  function targetInfo(p, now){
+    var total = totalMs(p.id, 0, 1e15, now), target = p.targetMin * 60000;
+    var r = { total: total, target: target, pct: Math.min(100, Math.round(Math.max(0, total) / target * 100)) };
+    if (total >= target){ r.text = 'Target reached.'; return r; }
+    var first = projFirst(p.id);
+    var firstWeek = first === null ? null : weekStartOf(first), n = 0, sum = 0, k;
+    for (k = 1; k <= 4; k++){
+      var a = weekStart(-k);
+      if (firstWeek === null || a < firstWeek) break;
+      sum += totalMs(p.id, a, weekEnd(a), now);
+      n++;
+    }
+    if (!n){ r.text = 'The finish estimate appears after your first finished week on this project.'; return r; }
+    var rate = sum / n, left = target - total;
+    if (rate < 60000){ r.text = 'About ' + fmtHM(left / 60000) + ' to go. No time logged in the last ' + n + (n === 1 ? ' week' : ' weeks') + ', so there is nothing to estimate from.'; return r; }
+    var weeks = left / rate;
+    var avg = fmtHM(rate / 60000) + ' a week';
+    if (weeks > 156){ r.text = 'About ' + fmtHM(left / 60000) + ' to go. At your recent pace (' + avg + ') that is over 3 years.'; return r; }
+    var when = new Date(now + weeks * 7 * 864e5).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    var wk = Math.ceil(weeks);
+    r.text = 'About ' + fmtHM(left / 60000) + ' to go. At your recent pace (' + avg + ') you would finish around ' + when + ', in about ' + wk + (wk === 1 ? ' week.' : ' weeks.');
+    return r;
+  }
+  function targetsHtml(now){
+    var rows = '';
+    active().forEach(function(p){
+      if (!(p.targetMin > 0)) return;
+      var t = targetInfo(p, now);
+      rows += '<div class="prow"><i class="chip" style="background:var(--c' + p.color + ')"></i><span class="pn">' + esc(p.name) + '</span>' +
+              '<span class="pt">' + fmtHM(Math.max(0, t.total) / 60000) + ' of ' + fmtHM(p.targetMin) + '</span><span class="pp">' + t.pct + '%</span></div>' +
+              '<div class="split"><i style="width:' + t.pct + '%;background:var(--c' + p.color + ')"></i></div>' +
+              '<p class="tnote">' + esc(t.text) + '</p>';
+    });
+    return rows ? scard('Total-hours targets', 'Your own target for a whole project, all weeks added together.', rows,
+      'Estimates use your average over the last 4 finished weeks, so a quiet stretch pushes the date out.') : '';
   }
 
   function renderStats(){
@@ -1070,6 +1200,8 @@
     else dTxt = '−' + fmtHM(-dm) + ' behind last week at this point';
     out += scard('This week vs last week', '',
       '<div class="cmp"><div><b>' + fmtHM(thisW / 60000) + '</b><small>This week so far</small></div><div><b>' + fmtHM(lastW / 60000) + '</b><small>Last week</small></div></div><p class="' + dCls + '">' + esc(dTxt) + '</p>');
+
+    out += goalHistoryHtml(now) + targetsHtml(now);
 
     /* hours per week, last 8 weeks (stacked by project) */
     var wk = [], fin = [];

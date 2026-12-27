@@ -10,6 +10,9 @@ Track the hours you work on each project against a weekly goal. Runs in the brow
 - **Weekly goals.** Each project has a goal in hours. A progress bar (with a tick per hour) shows how far along you are.
 - **Today.** The header shows how much you've logged today (on the current week).
 - **Stats screen.** The bar-chart icon opens it. It has this week vs last week, hours per week (last 8 weeks) and per month (last 6 months), days worked per week, a split of time by project with all-time totals, your busiest day of the week, the time of day you work most, and your average and longest session. Archived projects count; deleted ones don't.
+- **On-pace line.** In the current week, each card shows what you need per remaining day to hit the goal and, from day 3 on, where you'd end up at your pace so far (it assumes you work every day).
+- **Goal history.** Stats has a card per project: the last 8 weeks against the goal line, how many finished weeks you hit it, and your streak.
+- **Total-hours target (optional).** Set it in a project's edit menu. Stats shows progress and an estimated finish date based on your last 4 finished weeks.
 - **Weekly average.** Shown on each project, calculated over finished weeks only. Weeks with no work count as zero.
 - **Day-by-day bars.** Seven small bars per project show which days of the week you worked. Today is marked.
 - **Sessions.** Open a project, tap *Sessions*, and edit or delete any session for the week you're viewing.
