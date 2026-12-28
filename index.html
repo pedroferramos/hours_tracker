@@ -219,6 +219,14 @@
   .bars.sm{height:100px}
   .gl{position:absolute;left:0;right:0;border-top:2px dashed var(--ink);opacity:.5;pointer-events:none;z-index:1}
   .bars.dense,.labs.dense{gap:2px}
+  .bars.xd,.labs.xd{gap:1px}
+  .sbar{position:sticky;top:0;z-index:5;background:var(--bg);margin:0 -16px 10px;padding:0 16px 8px}
+  .stabs{display:flex;background:var(--track);border-radius:14px;padding:3px}
+  .stabs button{flex:1;height:38px;border:0;border-radius:11px;background:transparent;font-weight:700;color:var(--mute)}
+  .stabs button[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+  .srange{display:flex;gap:6px;margin-top:8px}
+  .srange button{flex:1;height:32px;border-radius:16px;border:1px solid var(--line);background:transparent;font-size:13px;font-weight:600;color:var(--mute)}
+  .srange button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
   .cb{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end}
   .cb.dim{opacity:.4}
   .cb .cv{flex:none;height:14px;line-height:14px;font-size:10px;color:var(--mute);white-space:nowrap;display:flex;justify-content:center}
@@ -278,6 +286,19 @@
     </button>
     <h1>Stats</h1>
   </header>
+  <div class="sbar" id="sbar">
+    <div class="stabs" role="tablist" aria-label="Stats pages">
+      <button type="button" role="tab" data-tab="overview">Overview</button>
+      <button type="button" role="tab" data-tab="projects">Projects</button>
+      <button type="button" role="tab" data-tab="habits">Habits</button>
+    </div>
+    <div class="srange" id="srange" role="group" aria-label="Time range">
+      <button type="button" data-range="8w">8 weeks</button>
+      <button type="button" data-range="6m">6 months</button>
+      <button type="button" data-range="1y">1 year</button>
+      <button type="button" data-range="all">All</button>
+    </div>
+  </div>
   <div id="statsBody"></div>
 </main>
 
@@ -1084,9 +1105,10 @@
       var dim = (o.hi !== undefined && o.hi !== i) || it.dim ? ' dim' : '';
       var val = o.vals ? (o.fmt ? o.fmt(it.total) : fmtH(it.total)) : '';
       bars += '<div class="cb' + dim + '" title="' + esc(it.tip || '') + '"><span class="cv">' + esc(val) + '</span><div class="stack" style="height:calc((100% - 14px) * ' + frac + ')">' + segs + '</div></div>';
-      labs += '<span class="cl' + (it.now ? ' now' : '') + '">' + esc(it.label) + '</span>';
+      var lbl = o.every && (items.length - 1 - i) % o.every ? '' : it.label;
+      labs += '<span class="cl' + (it.now ? ' now' : '') + '">' + esc(lbl) + '</span>';
     });
-    var dn = o.dense ? ' dense' : '';
+    var dn = o.dense ? ' dense' + (o.xd ? ' xd' : '') : '';
     var gl = o.goal ? '<div class="gl" style="bottom:calc((100% - 14px) * ' + Math.min(1, o.goal / max) + ')"></div>' : '';
     return '<div class="bars' + dn + (o.small ? ' sm' : '') + '">' + bars + gl + '</div><div class="labs' + dn + '">' + labs + '</div>';
   }
@@ -1101,15 +1123,17 @@
   function hitWeek(p, a, now){
     return Math.floor(totalMs(p.id, a, weekEnd(a), now) / 60000) >= p.goalMin;
   }
-  // One card per active project: last 8 weeks against that project's weekly goal.
+  // One card per active project: weeks in the chosen range against that project's weekly goal.
   function goalHistoryHtml(now){
     var html = '';
     active().forEach(function(p){
       var first = projFirst(p.id);
       if (first === null) return;
-      var firstWeek = weekStartOf(first), goalMs = p.goalMin * 60000;
+      var firstWeek = weekStartOf(first), goalMs = p.goalMin * 60000, ws0 = weekStart(0);
+      var n = statsRange === '8w' ? 8 : statsRange === '6m' ? 26 : statsRange === '1y' ? 52
+            : Math.min(156, Math.max(8, Math.round((ws0 - firstWeek) / (7 * 864e5)) + 1));
       var items = [], hit = 0, fin = 0, k, curMs = 0;
-      for (k = 7; k >= 0; k--){
+      for (k = n - 1; k >= 0; k--){
         var a = weekStart(-k), b = weekEnd(a), ms = totalMs(p.id, a, b, now), isCur = k === 0;
         var ok = Math.floor(ms / 60000) >= p.goalMin;
         if (isCur) curMs = ms;
@@ -1118,7 +1142,7 @@
         if (!isCur && a >= firstWeek){ fin++; if (ok) hit++; }
       }
       // Streak: weeks in a row at or above the goal. This week counts once it is reached; it never breaks the streak before then.
-      var streak = hitWeek(p, weekStart(0), now) ? 1 : 0, w = weekStart(-1), g = 0;
+      var streak = hitWeek(p, ws0, now) ? 1 : 0, w = weekStart(-1), g = 0;
       while (w >= firstWeek && g++ < 600){
         if (!hitWeek(p, w, now)) break;
         streak++;
@@ -1126,11 +1150,13 @@
       }
       var cap;
       if (!fin) cap = 'No finished week yet · this week ' + fmtHM(curMs / 60000) + ' of ' + fmtHM(p.goalMin);
-      else cap = 'Hit the goal in ' + hit + ' of the last ' + fin + ' finished week' + (fin === 1 ? '' : 's') +
+      else cap = 'Hit the goal in ' + hit + ' of ' + (n > 8 ? 'the ' : 'the last ') + fin + ' finished week' + (fin === 1 ? '' : 's') +
                  (streak ? ' · ' + streak + (streak === 1 ? ' week' : ' weeks') + ' in a row' : '');
       html += scard('Goal · ' + p.name, cap,
-        chartHtml(items, { vals: true, goal: goalMs, color: p.color, small: true }),
-        'Dashed line: your goal of ' + fmtHM(p.goalMin) + ' a week (today’s goal is applied to every week). This week is still in progress.');
+        chartHtml(items, { vals: n <= 14, goal: goalMs, color: p.color, small: true, dense: n > 14, xd: n > 60,
+                           every: n > 100 ? 26 : n > 40 ? 8 : n > 14 ? 4 : 1 }),
+        'Dashed line: your goal of ' + fmtHM(p.goalMin) + ' a week (today’s goal is applied to every week). This week is still in progress.' +
+        (n === 156 ? ' Showing the last 3 years.' : ''));
     });
     return html;
   }
@@ -1173,21 +1199,42 @@
       'Estimates use your average over the last 4 finished weeks, so a quiet stretch pushes the date out.') : '';
   }
 
-  function renderStats(){
-    var now = Date.now();
-    lastStatsAt = now;
-    var body = $('statsBody');
-    var projs = statProjects();
-    var D = collectDays(now);
-    if (D.first === null){
-      body.innerHTML = '<div class="sempty"><strong>No data yet</strong>Log some time with the timer and your stats will show up here.</div>';
-      return;
+  var statsTab = 'overview', statsRange = '8w';
+  try {
+    var su = JSON.parse(localStorage.getItem('weekly-hours-statsui') || '{}');
+    if (['8w', '6m', '1y', 'all'].indexOf(su.range) >= 0) statsRange = su.range;
+  } catch (e) {}
+  var RANGE_NAME = { '8w': 'Last 8 weeks', '6m': 'Last 6 months', '1y': 'Last 12 months', 'all': 'Since you started' };
+
+  // Buckets for the charts: weeks for the short ranges, months for the long ones.
+  function statsBuckets(now, first){
+    var out = [], k, a, b, n, nd = new Date(now);
+    if (statsRange === '8w' || statsRange === '6m'){
+      n = statsRange === '8w' ? 8 : 26;
+      for (k = n - 1; k >= 0; k--){
+        a = weekStart(-k); b = weekEnd(a);
+        out.push({ a: a, b: b, label: k === 0 ? 'This wk' : fmtDM(a), now: k === 0, tip: rangeLabel(a, b) });
+      }
+      return { mode: 'week', b: out, dense: n > 14, every: n > 14 ? 4 : 1 };
     }
-    var out = '', k, i;
-    var wl = function(a){ return new Date(a).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+    n = 12;
+    if (statsRange === 'all'){
+      var fd = new Date(first);
+      n = Math.max(6, (nd.getFullYear() - fd.getFullYear()) * 12 + nd.getMonth() - fd.getMonth() + 1);
+    }
+    for (k = n - 1; k >= 0; k--){
+      a = new Date(nd.getFullYear(), nd.getMonth() - k, 1).getTime();
+      b = new Date(nd.getFullYear(), nd.getMonth() - k + 1, 1).getTime();
+      var mon = new Date(a).toLocaleDateString(undefined, { month: 'short' });
+      out.push({ a: a, b: b, label: n > 12 ? mon + ' ’' + String(new Date(a).getFullYear()).slice(2) : mon, now: k === 0,
+                 tip: new Date(a).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) });
+    }
+    return { mode: 'month', b: out, dense: n > 14, xd: n > 60, every: n > 60 ? 12 : n > 12 ? Math.ceil(n / 6) : 1 };
+  }
+
+  function overviewHtml(now, D, projs, R){
+    var out = '', k, firstWeek = weekStartOf(D.first), ws0 = weekStart(0), wsP = weekStart(-1);
     var sumRange = function(a, b){ var t = 0; projs.forEach(function(p){ t += totalMs(p.id, a, b, now); }); return t; };
-    var firstWeek = weekStartOf(D.first);
-    var ws0 = weekStart(0), wsP = weekStart(-1);
 
     /* this week vs last week */
     var thisW = sumRange(ws0, weekEnd(ws0));
@@ -1201,72 +1248,70 @@
     out += scard('This week vs last week', '',
       '<div class="cmp"><div><b>' + fmtHM(thisW / 60000) + '</b><small>This week so far</small></div><div><b>' + fmtHM(lastW / 60000) + '</b><small>Last week</small></div></div><p class="' + dCls + '">' + esc(dTxt) + '</p>');
 
-    out += goalHistoryHtml(now) + targetsHtml(now);
-
-    /* hours per week, last 8 weeks (stacked by project) */
-    var wk = [], fin = [];
-    for (k = 7; k >= 0; k--){
-      var a = weekStart(-k), b = weekEnd(a), parts = [], tot = 0;
+    /* hours per week / month, stacked by project */
+    var unit = R.mode === 'week' ? 'week' : 'month';
+    var items = [], tot = 0, bestI = -1, bestV = 0;
+    R.b.forEach(function(bk, i){
+      var parts = [], t = 0;
       projs.forEach(function(p){
-        var ms = totalMs(p.id, a, b, now);
-        if (ms > 0){ parts.push({ v: ms, c: p.color }); tot += ms; }
+        var ms = totalMs(p.id, bk.a, bk.b, now);
+        if (ms > 0){ parts.push({ v: ms, c: p.color }); t += ms; }
       });
-      wk.push({ label: k === 0 ? 'This wk' : wl(a), total: tot, parts: parts, now: k === 0, tip: rangeLabel(a, b) + ': ' + fmtHM(tot / 60000) });
-      if (k > 0 && a >= firstWeek) fin.push(tot);
-    }
-    var avgW = fin.length ? fin.reduce(function(x, y){ return x + y; }, 0) / fin.length : null;
-    out += scard('Hours per week', 'Last 8 weeks, in hours' + (avgW === null ? '' : ' · avg ' + fmtHM(avgW / 60000) + ' per finished week'), chartHtml(wk, { vals: true }));
+      items.push({ label: bk.label, total: t, parts: parts, now: bk.now, tip: bk.tip + ': ' + fmtHM(t / 60000) });
+      tot += t;
+      if (t > bestV){ bestV = t; bestI = i; }
+    });
+    var w0 = weekStartOf(R.b[0].a);
+    if (w0 < R.b[0].a) w0 = weekEnd(w0);
+    if (w0 < firstWeek) w0 = firstWeek;
+    var sumF = 0, nF = 0;
+    for (var w = w0; w < ws0 && nF < 1500; w = weekEnd(w)){ sumF += sumRange(w, weekEnd(w)); nF++; }
+    out += scard('Hours per ' + unit,
+      RANGE_NAME[statsRange] + ' · total ' + fmtHM(tot / 60000) + (nF ? ' · avg ' + fmtHM(sumF / nF / 60000) + ' per finished week' : ''),
+      chartHtml(items, { vals: R.b.length <= 14, dense: R.dense, xd: R.xd, every: R.every }),
+      bestI >= 0 ? 'Best ' + unit + ': ' + R.b[bestI].tip + ' · ' + fmtHM(bestV / 60000) : '');
 
-    /* hours per month, last 6 months (stacked by project) */
-    var mo = [], nd = new Date(now);
-    for (k = 5; k >= 0; k--){
-      var ma = new Date(nd.getFullYear(), nd.getMonth() - k, 1).getTime();
-      var mb = new Date(nd.getFullYear(), nd.getMonth() - k + 1, 1).getTime();
-      var mparts = [], mtot = 0;
-      projs.forEach(function(p){
-        var ms = totalMs(p.id, ma, mb, now);
-        if (ms > 0){ mparts.push({ v: ms, c: p.color }); mtot += ms; }
-      });
-      mo.push({ label: new Date(ma).toLocaleDateString(undefined, { month: 'short' }), total: mtot, parts: mparts, now: k === 0,
-        tip: new Date(ma).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) + ': ' + fmtHM(mtot / 60000) });
-    }
-    out += scard('Hours per month', 'Last 6 months, in hours', chartHtml(mo, { vals: true }));
-
-    /* days worked per week */
-    var weekDays = function(a){
-      var c = 0;
-      for (var j = 0; j < 7; j++){
-        var dd = new Date(a); dd.setDate(dd.getDate() + j);
-        if ((D.pos[dayKey(dd.getTime())] || 0) >= 60000) c++;
-      }
+    /* days worked per week / month */
+    var dayCount = function(a, b){
+      var c = 0, t = a, g = 0;
+      while (t < b && g++ < 40){ if ((D.pos[dayKey(t)] || 0) >= 60000) c++; t = nextDay(t); }
       return c;
     };
-    var dwk = [];
-    for (k = 7; k >= 0; k--){
-      var da = weekStart(-k), cn = weekDays(da);
-      dwk.push({ label: k === 0 ? 'This wk' : wl(da), total: cn, now: k === 0, tip: cn + (cn === 1 ? ' day' : ' days') });
-    }
-    var sumD = 0, nD = 0;
-    for (var w = firstWeek; w < ws0 && nD < 1500; w = weekEnd(w)){ sumD += weekDays(w); nD++; }
-    var thisD = dwk[dwk.length - 1].total;
-    out += scard('Days worked per week',
-      (nD ? 'Avg ' + (Math.round(sumD / nD * 10) / 10) + ' days per finished week' : 'No finished week yet') + ' · this week: ' + thisD + (thisD === 1 ? ' day' : ' days') + ' so far',
-      chartHtml(dwk, { vals: true, max: 7, color: 1, fmt: function(v){ return v ? String(v) : ''; } }),
+    var dItems = [], sumD = 0, nD = 0, curD = 0;
+    R.b.forEach(function(bk){
+      var cn = dayCount(bk.a, bk.b);
+      dItems.push({ label: bk.label, total: cn, now: bk.now, tip: bk.tip + ': ' + cn + (cn === 1 ? ' day' : ' days') });
+      if (bk.now) curD = cn;
+      else if (bk.b > D.first){ sumD += cn; nD++; }
+    });
+    out += scard('Days worked per ' + unit,
+      (nD ? 'Avg ' + (Math.round(sumD / nD * 10) / 10) + ' days per finished ' + unit : 'No finished ' + unit + ' yet') +
+        ' · this ' + unit + ': ' + curD + (curD === 1 ? ' day' : ' days') + ' so far',
+      chartHtml(dItems, { vals: R.b.length <= 14, dense: R.dense, xd: R.xd, every: R.every, color: 1, max: R.mode === 'week' ? 7 : 0,
+                          fmt: function(v){ return v ? String(v) : ''; } }),
       'A day counts when you logged at least a minute.');
+    return out;
+  }
 
-    /* by project: all-time total and share of time */
-    var rows = projs.map(function(p){ return { p: p, ms: totalMs(p.id, 0, 1e15, now) }; }).sort(function(x, y){ return y.ms - x.ms; });
+  function projectsHtml(now, projs, R){
+    var out = '', rs = statsRange === 'all' ? 0 : R.b[0].a;
+    var rows = projs.map(function(p){ return { p: p, ms: totalMs(p.id, rs, 1e15, now) }; }).sort(function(x, y){ return y.ms - x.ms; });
     var allMs = rows.reduce(function(t, r){ return t + Math.max(0, r.ms); }, 0);
     if (allMs > 0){
       var split = rows.filter(function(r){ return r.ms > 0; }).map(function(r){
         return '<i style="flex:' + r.ms + ' 1 0%;background:var(--c' + r.p.color + ')"></i>';
       }).join('');
-      var prow = rows.map(function(r){
+      var prow = rows.filter(function(r){ return r.ms > 0; }).map(function(r){
         return '<div class="prow"><i class="chip" style="background:var(--c' + r.p.color + ')"></i><span class="pn">' + esc(r.p.name) + (r.p.archived ? ' <em>· archived</em>' : '') + '</span><span class="pt">' + fmtHM(r.ms / 60000) + '</span><span class="pp">' + Math.round(Math.max(0, r.ms) / allMs * 100) + '%</span></div>';
       }).join('');
-      out += scard('By project', 'All-time total · ' + fmtHM(allMs / 60000), '<div class="split">' + split + '</div>' + prow);
+      out += scard('By project', RANGE_NAME[statsRange] + ' · ' + fmtHM(allMs / 60000), '<div class="split">' + split + '</div>' + prow);
     }
+    out += targetsHtml(now) + goalHistoryHtml(now);
+    return out || '<div class="sempty"><strong>Nothing here yet</strong>No time logged in this range.</div>';
+  }
 
+  function habitsHtml(now, D){
+    var out = '', i, wl = fmtDM;
     /* busiest day of the week (average per day, zero days included, today left out) */
     var sum7 = [0,0,0,0,0,0,0], cnt7 = [0,0,0,0,0,0,0], t0 = dayKey(now), g = 0, days7 = 0;
     for (var dk = dayKey(D.first); dk < t0 && g < 20000; dk = nextDay(dk), g++){
@@ -1316,13 +1361,47 @@
         '</div>',
         'Timer sessions of at least a minute.');
     }
-    body.innerHTML = out;
+    return out + '<p class="tnote" style="text-align:center">Habits look at all your history.</p>';
   }
+
+  function paintStatsBar(){
+    Array.prototype.forEach.call(document.querySelectorAll('#sbar [data-tab]'), function(b){ b.setAttribute('aria-selected', b.getAttribute('data-tab') === statsTab ? 'true' : 'false'); });
+    Array.prototype.forEach.call(document.querySelectorAll('#sbar [data-range]'), function(b){ b.setAttribute('aria-pressed', b.getAttribute('data-range') === statsRange ? 'true' : 'false'); });
+    $('srange').hidden = statsTab === 'habits';
+  }
+
+  function renderStats(){
+    var now = Date.now();
+    lastStatsAt = now;
+    paintStatsBar();
+    var body = $('statsBody');
+    var projs = statProjects();
+    var D = collectDays(now);
+    if (D.first === null){
+      body.innerHTML = '<div class="sempty"><strong>No data yet</strong>Log some time with the timer and your stats will show up here.</div>';
+      return;
+    }
+    var R = statsBuckets(now, D.first);
+    body.innerHTML = statsTab === 'projects' ? projectsHtml(now, projs, R)
+                   : statsTab === 'habits' ? habitsHtml(now, D)
+                   : overviewHtml(now, D, projs, R);
+  }
+  $('sbar').addEventListener('click', function(e){
+    var t = e.target.closest ? e.target.closest('button') : null;
+    if (!t) return;
+    if (t.getAttribute('data-tab')){ statsTab = t.getAttribute('data-tab'); window.scrollTo(0, 0); }
+    else if (t.getAttribute('data-range')){
+      statsRange = t.getAttribute('data-range');
+      try { localStorage.setItem('weekly-hours-statsui', JSON.stringify({ range: statsRange })); } catch (er) {}
+    } else return;
+    renderStats();
+  });
 
   function openStats(){
     if (statsOpen) return;
     statsScroll = window.scrollY || 0;
     statsOpen = true;
+    statsTab = 'overview';
     try { history.pushState({ stats: 1 }, ''); } catch (e) {}
     hideToast();
     $('mainView').hidden = true;
